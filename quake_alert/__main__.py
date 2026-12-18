@@ -81,9 +81,15 @@ def run_check(config: AlertConfig, *, dry_run: bool) -> int:
         )
         print(f"Delivered {len(new_events)} new alert(s).")
         if errors:
+            # Optional channels already soft-failed; keep exit 0 so CI can
+            # still commit seen-event state. Surface warnings in logs/summary.
             for message in errors:
                 print(f"WARNING: {message}", file=sys.stderr)
-            return 1
+            print(
+                f"WARNING: {len(errors)} optional delivery failure(s); "
+                "seen-event state was still updated.",
+                file=sys.stderr,
+            )
     else:
         write_github_step_summary([])
         print("No new M≥5.0 events near GVRD in this poll.")

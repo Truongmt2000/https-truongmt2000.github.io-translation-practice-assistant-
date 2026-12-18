@@ -10,7 +10,7 @@ A poll queries the **public USGS Earthquake FDSN API** (no API key) for:
 | Geography | Circle around **Greater Vancouver (GVRD)** — lat `49.25`, lon `-123.12`, radius **100 km** |
 | Time window | Last **48 hours** (each poll) |
 
-Only events with **no overlap** between USGS preferred/`properties.ids` and `data/seen_events.json` produce an alert. Optional Slack/Issues failures are logged but do not clear that dedupe (avoids repeat console alerts).
+Only events with **no overlap** between USGS preferred/`properties.ids` and `data/seen_events.json` produce an alert. Optional Slack/Issues failures are logged as warnings; the check still exits successfully and the workflow **always persists** `data/seen_events.json` after a completed check (`if: success() || failure()`), so dedupe is not lost on the runner.
 
 ## Delivery channels
 

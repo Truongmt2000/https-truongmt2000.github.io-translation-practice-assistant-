@@ -42,6 +42,9 @@ jobs:
         run: python -m quake_alert check
 
       - name: Persist seen-event state
+        # Run even when check exits non-zero (optional Slack/Issues soft-fail)
+        # so dedupe state is not discarded on the runner.
+        if: ${{ success() || failure() }}
         run: |
           git add data/seen_events.json
           if git diff --cached --quiet -- data/seen_events.json; then
