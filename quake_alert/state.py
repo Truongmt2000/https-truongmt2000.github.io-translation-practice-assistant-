@@ -11,8 +11,11 @@ class SeenEventStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
+    def exists(self) -> bool:
+        return self.path.is_file()
+
     def load(self) -> set[str]:
-        if not self.path.exists():
+        if not self.exists():
             return set()
         raw = json.loads(self.path.read_text(encoding="utf-8"))
         ids = raw.get("event_ids") if isinstance(raw, dict) else raw

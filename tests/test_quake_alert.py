@@ -23,6 +23,7 @@ SAMPLE_FEATURE = {
         "time": 1_700_000_000_000,
         "url": "https://earthquake.usgs.gov/earthquakes/eventpage/test123",
         "title": "M 5.2 - 10 km W of Vancouver, Canada",
+        "ids": ",alt456,test123,",
     },
     "geometry": {"type": "Point", "coordinates": [-123.25, 49.25, 12.0]},
 }
@@ -35,6 +36,18 @@ class QuakeAlertTests(unittest.TestCase):
         self.assertEqual(event.magnitude, 5.2)
         self.assertIn("Vancouver", event.place)
         self.assertIn("STRONG QUAKE ALERT", event.alert_text())
+        self.assertEqual(event.related_ids, frozenset({"test123", "alt456"}))
+        self.assertTrue(event.is_seen({"alt456"}))
+        self.assertFalse(event.is_seen({"other"}))
+
+    def test_empty_initialized_store_is_valid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "seen.json"
+            store = SeenEventStore(path)
+            self.assertFalse(store.exists())
+            store.save(set(), meta={"initialized": True, "mode": "bootstrap"})
+            self.assertTrue(store.exists())
+            self.assertEqual(store.load(), set())
 
     def test_query_url_includes_gvrd_filters(self) -> None:
         config = AlertConfig()

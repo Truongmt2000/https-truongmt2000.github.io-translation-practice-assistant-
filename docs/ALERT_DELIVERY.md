@@ -10,7 +10,7 @@ A poll queries the **public USGS Earthquake FDSN API** (no API key) for:
 | Geography | Circle around **Greater Vancouver (GVRD)** — lat `49.25`, lon `-123.12`, radius **100 km** |
 | Time window | Last **48 hours** (each poll) |
 
-Only events whose USGS `event_id` is **not** already in `data/seen_events.json` produce an alert.
+Only events with **no overlap** between USGS preferred/`properties.ids` and `data/seen_events.json` produce an alert. Optional Slack/Issues failures are logged but do not clear that dedupe (avoids repeat console alerts).
 
 ## Delivery channels
 

@@ -100,11 +100,29 @@ def notify_github_issue(event: QuakeEvent) -> None:
     print(f"GitHub issue created: {result.stdout.strip()}")
 
 
-def deliver_alerts(events: list[QuakeEvent], config: AlertConfig) -> None:
+def deliver_alerts(events: list[QuakeEvent], config: AlertConfig) -> list[str]:
+    """
+    Deliver alerts for each event.
+
+    Console (and job summary) always run. Optional Slack/Issues failures are
+    collected so callers can still persist seen ids and avoid repeat alerts.
+    """
     write_github_step_summary(events)
+    errors: list[str] = []
     for event in events:
         notify_console(event)
         if config.slack_webhook_url:
-            notify_slack(event, config.slack_webhook_url, user_agent=config.user_agent)
+            try:
+                notify_slack(
+                    event,
+                    config.slack_webhook_url,
+                    user_agent=config.user_agent,
+                )
+            except Exception as exc:  # noqa: BLE001 - soft-fail optional channel
+                errors.append(f"{event.event_id} slack: {exc}")
         if config.create_github_issues:
-            notify_github_issue(event)
+            try:
+                notify_github_issue(event)
+            except Exception as exc:  # noqa: BLE001 - soft-fail optional channel
+                errors.append(f"{event.event_id} github-issue: {exc}")
+    return errors

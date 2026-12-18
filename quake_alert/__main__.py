@@ -12,17 +12,25 @@ from quake_alert.state import SeenEventStore
 from quake_alert.usgs import UsgsFetchError, fetch_events
 
 
+def _collect_ids(events) -> set[str]:
+    ids: set[str] = set()
+    for event in events:
+        ids |= set(event.related_ids)
+    return ids
+
+
 def run_bootstrap(config: AlertConfig) -> int:
     """Record currently matching events as seen without sending alerts."""
     store = SeenEventStore(config.state_path)
     events = fetch_events(config)
-    ids = store.load() | {event.event_id for event in events}
+    ids = store.load() | _collect_ids(events)
     store.save(
         ids,
         meta={
             "bootstrapped_at": datetime.now(tz=timezone.utc).isoformat(),
             "count": len(ids),
             "mode": "bootstrap",
+            "initialized": True,
         },
     )
     print(
@@ -35,17 +43,18 @@ def run_bootstrap(config: AlertConfig) -> int:
 
 def run_check(config: AlertConfig, *, dry_run: bool) -> int:
     store = SeenEventStore(config.state_path)
-    seen = store.load()
-    if not seen and not dry_run:
+    # Empty event_ids is valid after a quiet bootstrap; require the file itself.
+    if not dry_run and not store.exists():
         print(
-            "No seen-event state found. Run `python -m quake_alert bootstrap` once "
+            "No seen-event state found. Run `python3 -m quake_alert bootstrap` once "
             "before `check` to avoid alerting on historical matches.",
             file=sys.stderr,
         )
         return 2
 
+    seen = store.load()
     events = fetch_events(config)
-    new_events = [event for event in events if event.event_id not in seen]
+    new_events = [event for event in events if not event.is_seen(seen)]
     new_events.sort(key=lambda event: event.time_ms)
 
     if dry_run:
@@ -57,17 +66,24 @@ def run_check(config: AlertConfig, *, dry_run: bool) -> int:
         return 0
 
     if new_events:
-        deliver_alerts(new_events, config)
-        seen |= {event.event_id for event in new_events}
+        errors = deliver_alerts(new_events, config)
+        # Persist after console delivery so optional-channel failures do not re-alert.
+        seen |= _collect_ids(new_events)
         store.save(
             seen,
             meta={
                 "updated_at": datetime.now(tz=timezone.utc).isoformat(),
                 "last_alert_count": len(new_events),
                 "mode": "check",
+                "initialized": True,
+                "delivery_errors": errors or None,
             },
         )
         print(f"Delivered {len(new_events)} new alert(s).")
+        if errors:
+            for message in errors:
+                print(f"WARNING: {message}", file=sys.stderr)
+            return 1
     else:
         write_github_step_summary([])
         print("No new M≥5.0 events near GVRD in this poll.")

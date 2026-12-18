@@ -2,9 +2,25 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+
+
+def _parse_related_ids(primary: str, ids_field: Any) -> frozenset[str]:
+    """Collect USGS preferred id plus every id listed in properties.ids."""
+    related = {primary}
+    if isinstance(ids_field, str):
+        for part in ids_field.split(","):
+            token = part.strip()
+            if token:
+                related.add(token)
+    elif isinstance(ids_field, list):
+        for part in ids_field:
+            token = str(part).strip()
+            if token:
+                related.add(token)
+    return frozenset(related)
 
 
 @dataclass(frozen=True)
@@ -18,6 +34,7 @@ class QuakeEvent:
     latitude: float
     depth_km: float | None
     title: str
+    related_ids: frozenset[str] = field(default_factory=frozenset)
 
     @property
     def time_utc(self) -> datetime:
@@ -26,7 +43,11 @@ class QuakeEvent:
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["time_utc"] = self.time_utc.isoformat()
+        data["related_ids"] = sorted(self.related_ids)
         return data
+
+    def is_seen(self, seen: set[str]) -> bool:
+        return bool(self.related_ids & seen)
 
     @classmethod
     def from_feature(cls, feature: dict[str, Any]) -> QuakeEvent:
@@ -41,6 +62,7 @@ class QuakeEvent:
             raise ValueError(f"Feature {event_id} missing magnitude")
         lon, lat = float(coords[0]), float(coords[1])
         depth = float(coords[2]) if coords[2] is not None else None
+        related_ids = _parse_related_ids(event_id, props.get("ids"))
         return cls(
             event_id=event_id,
             magnitude=float(mag),
@@ -51,6 +73,7 @@ class QuakeEvent:
             latitude=lat,
             depth_km=depth,
             title=str(props.get("title") or f"M {mag}"),
+            related_ids=related_ids,
         )
 
     def alert_text(self) -> str:
