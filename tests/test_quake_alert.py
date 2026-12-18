@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from quake_alert.config import AlertConfig
 from quake_alert.models import QuakeEvent
+from quake_alert.notify import redact_secrets
 from quake_alert.state import SeenEventStore
 from quake_alert.usgs import build_query_url
 
@@ -71,6 +72,13 @@ class QuakeAlertTests(unittest.TestCase):
             self.assertEqual(loaded, {"a", "b"})
             payload = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(payload["meta"]["mode"], "test")
+
+    def test_redact_secrets_strips_webhook_urls(self) -> None:
+        secret = "https://hooks.slack.com/services/T00/B00/xxxx"
+        message = f"failed opening {secret} with trailing space"
+        redacted = redact_secrets(message, secret)
+        self.assertNotIn(secret, redacted)
+        self.assertIn("[REDACTED_WEBHOOK]", redacted)
 
     def test_config_from_env(self) -> None:
         with patch.dict(

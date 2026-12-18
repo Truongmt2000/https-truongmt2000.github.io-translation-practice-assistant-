@@ -49,7 +49,9 @@ class AlertConfig:
             min_magnitude=_float("QUAKE_MIN_MAGNITUDE", cls.min_magnitude),
             lookback_hours=_int("QUAKE_LOOKBACK_HOURS", cls.lookback_hours),
             state_path=os.environ.get("QUAKE_STATE_PATH", cls.state_path),
-            slack_webhook_url=os.environ.get("SLACK_WEBHOOK_URL") or None,
+            slack_webhook_url=(
+                (os.environ.get("SLACK_WEBHOOK_URL") or "").strip() or None
+            ),
             create_github_issues=_bool("QUAKE_CREATE_GITHUB_ISSUES", False),
             user_agent=os.environ.get("QUAKE_USER_AGENT", cls.user_agent),
         )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -11,6 +12,24 @@ from pathlib import Path
 
 from quake_alert.config import AlertConfig
 from quake_alert.models import QuakeEvent
+
+# Slack Incoming Webhooks and similar secrets must never land in committed state.
+_SECRET_URL_RE = re.compile(
+    r"https?://hooks\.slack\.com/\S+|https?://\S*webhook\S*",
+    re.IGNORECASE,
+)
+
+
+def redact_secrets(text: str, *extra_secrets: str | None) -> str:
+    """Remove webhook URLs and known secret substrings from error text."""
+    redacted = _SECRET_URL_RE.sub("[REDACTED_WEBHOOK]", text)
+    for secret in extra_secrets:
+        if secret:
+            redacted = redacted.replace(secret, "[REDACTED_WEBHOOK]")
+            stripped = secret.strip()
+            if stripped and stripped != secret:
+                redacted = redacted.replace(stripped, "[REDACTED_WEBHOOK]")
+    return redacted
 
 
 def write_github_step_summary(events: list[QuakeEvent]) -> None:
@@ -41,13 +60,17 @@ def notify_console(event: QuakeEvent) -> None:
 
 
 def notify_slack(event: QuakeEvent, webhook_url: str, *, user_agent: str) -> None:
+    url = webhook_url.strip()
+    if not url.startswith(("http://", "https://")):
+        # Do not include the raw value — it may be a mis-set secret.
+        raise RuntimeError("Slack webhook failed: invalid webhook URL scheme")
     body = json.dumps(
         {
             "text": event.alert_text(),
         }
     ).encode("utf-8")
     request = urllib.request.Request(
-        webhook_url,
+        url,
         data=body,
         headers={
             "Content-Type": "application/json",
@@ -58,8 +81,11 @@ def notify_slack(event: QuakeEvent, webhook_url: str, *, user_agent: str) -> Non
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             response.read()
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Slack webhook failed: {exc}") from exc
+    except (urllib.error.URLError, ValueError, OSError) as exc:
+        # Never embed the webhook URL or raw exception text that may contain it.
+        raise RuntimeError(
+            f"Slack webhook failed: {type(exc).__name__}"
+        ) from None
 
 
 def notify_github_issue(event: QuakeEvent) -> None:
@@ -94,9 +120,7 @@ def notify_github_issue(event: QuakeEvent) -> None:
             text=True,
         )
         if result.returncode != 0:
-            raise RuntimeError(
-                f"gh issue create failed: {result.stderr.strip() or result.stdout.strip()}"
-            )
+            raise RuntimeError("gh issue create failed")
     print(f"GitHub issue created: {result.stdout.strip()}")
 
 
@@ -105,24 +129,33 @@ def deliver_alerts(events: list[QuakeEvent], config: AlertConfig) -> list[str]:
     Deliver alerts for each event.
 
     Console (and job summary) always run. Optional Slack/Issues failures are
-    collected so callers can still persist seen ids and avoid repeat alerts.
+    collected as sanitized messages for logs only — never write them into
+    git-tracked state files.
     """
     write_github_step_summary(events)
     errors: list[str] = []
+    webhook = config.slack_webhook_url
     for event in events:
         notify_console(event)
-        if config.slack_webhook_url:
+        if webhook:
             try:
                 notify_slack(
                     event,
-                    config.slack_webhook_url,
+                    webhook,
                     user_agent=config.user_agent,
                 )
             except Exception as exc:  # noqa: BLE001 - soft-fail optional channel
-                errors.append(f"{event.event_id} slack: {exc}")
+                errors.append(
+                    redact_secrets(
+                        f"{event.event_id} slack: {exc}",
+                        webhook,
+                    )
+                )
         if config.create_github_issues:
             try:
                 notify_github_issue(event)
             except Exception as exc:  # noqa: BLE001 - soft-fail optional channel
-                errors.append(f"{event.event_id} github-issue: {exc}")
+                errors.append(
+                    redact_secrets(f"{event.event_id} github-issue: {exc}")
+                )
     return errors

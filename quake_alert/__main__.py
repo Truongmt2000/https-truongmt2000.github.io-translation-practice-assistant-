@@ -76,7 +76,8 @@ def run_check(config: AlertConfig, *, dry_run: bool) -> int:
                 "last_alert_count": len(new_events),
                 "mode": "check",
                 "initialized": True,
-                "delivery_errors": errors or None,
+                # Never persist delivery exception text — it can contain secrets.
+                "optional_delivery_error_count": len(errors),
             },
         )
         print(f"Delivered {len(new_events)} new alert(s).")
