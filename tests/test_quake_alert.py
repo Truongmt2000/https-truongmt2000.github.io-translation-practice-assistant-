@@ -1,0 +1,79 @@
+"""Unit tests for GVRD strong-quake alert helpers."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from quake_alert.config import AlertConfig
+from quake_alert.models import QuakeEvent
+from quake_alert.state import SeenEventStore
+from quake_alert.usgs import build_query_url
+
+
+SAMPLE_FEATURE = {
+    "type": "Feature",
+    "id": "test123",
+    "properties": {
+        "mag": 5.2,
+        "place": "10 km W of Vancouver, Canada",
+        "time": 1_700_000_000_000,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/test123",
+        "title": "M 5.2 - 10 km W of Vancouver, Canada",
+    },
+    "geometry": {"type": "Point", "coordinates": [-123.25, 49.25, 12.0]},
+}
+
+
+class QuakeAlertTests(unittest.TestCase):
+    def test_from_feature(self) -> None:
+        event = QuakeEvent.from_feature(SAMPLE_FEATURE)
+        self.assertEqual(event.event_id, "test123")
+        self.assertEqual(event.magnitude, 5.2)
+        self.assertIn("Vancouver", event.place)
+        self.assertIn("STRONG QUAKE ALERT", event.alert_text())
+
+    def test_query_url_includes_gvrd_filters(self) -> None:
+        config = AlertConfig()
+        from datetime import datetime, timezone
+
+        url = build_query_url(
+            config,
+            start=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        )
+        self.assertIn("minmagnitude=5.0", url)
+        self.assertIn("latitude=49.25", url)
+        self.assertIn("longitude=-123.12", url)
+        self.assertIn("maxradiuskm=100.0", url)
+
+    def test_seen_store_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "seen.json"
+            store = SeenEventStore(path)
+            store.save({"a", "b"}, meta={"mode": "test"})
+            loaded = store.load()
+            self.assertEqual(loaded, {"a", "b"})
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["meta"]["mode"], "test")
+
+    def test_config_from_env(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "QUAKE_MIN_MAGNITUDE": "5.5",
+                "QUAKE_RADIUS_KM": "80",
+                "QUAKE_CREATE_GITHUB_ISSUES": "true",
+            },
+            clear=False,
+        ):
+            config = AlertConfig.from_env()
+            self.assertEqual(config.min_magnitude, 5.5)
+            self.assertEqual(config.max_radius_km, 80.0)
+            self.assertTrue(config.create_github_issues)
+
+
+if __name__ == "__main__":
+    unittest.main()
