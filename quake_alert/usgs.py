@@ -20,9 +20,10 @@ def build_query_url(config: AlertConfig, *, start: datetime, end: datetime | Non
     params = {
         "format": "geojson",
         "minmagnitude": str(config.min_magnitude),
-        "latitude": str(config.latitude),
-        "longitude": str(config.longitude),
-        "maxradiuskm": str(config.max_radius_km),
+        "minlatitude": str(config.min_latitude),
+        "maxlatitude": str(config.max_latitude),
+        "minlongitude": str(config.min_longitude),
+        "maxlongitude": str(config.max_longitude),
         "orderby": "time",
         "starttime": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
     }
@@ -32,7 +33,7 @@ def build_query_url(config: AlertConfig, *, start: datetime, end: datetime | Non
 
 
 def fetch_events(config: AlertConfig, *, start: datetime | None = None) -> list[QuakeEvent]:
-    """Query USGS FDSN for M≥threshold within the configured GVRD circle."""
+    """Query USGS FDSN for M≥threshold inside the local GVRD bounding box."""
     if start is None:
         start = datetime.now(tz=timezone.utc) - timedelta(hours=config.lookback_hours)
     url = build_query_url(config, start=start)
@@ -59,7 +60,10 @@ def fetch_events(config: AlertConfig, *, start: datetime | None = None) -> list[
     events: list[QuakeEvent] = []
     for feature in features:
         try:
-            events.append(QuakeEvent.from_feature(feature))
+            event = QuakeEvent.from_feature(feature)
         except (TypeError, ValueError, KeyError):
             continue
+        # Defense in depth: drop anything outside the local GVRD bbox.
+        if config.contains(event.latitude, event.longitude):
+            events.append(event)
     return events

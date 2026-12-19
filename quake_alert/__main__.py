@@ -100,8 +100,9 @@ def run_check(config: AlertConfig, *, dry_run: bool) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Poll public USGS Earthquake FDSN for M≥5.0 events near "
-            "Greater Vancouver (GVRD) and notify on new matches."
+            "Poll public USGS Earthquake FDSN for M≥5.0 events inside "
+            "the local Greater Vancouver (GVRD) bounding box and notify "
+            "on new matches."
         )
     )
     parser.add_argument(

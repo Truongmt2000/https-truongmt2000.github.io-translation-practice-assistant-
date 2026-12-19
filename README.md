@@ -1,6 +1,6 @@
 # Strong quake alerts — GVRD / Greater Vancouver
 
-Polls **public USGS Earthquake** data (FDSN GeoJSON, no authentication) for **M ≥ 5.0** earthquakes in/near **Greater Vancouver (GVRD)** and notifies when a **new** event appears.
+Polls **public USGS Earthquake** data (FDSN GeoJSON, no authentication) for **M ≥ 5.0** earthquakes **inside the local Metro Vancouver / GVRD bounding box** and notifies when a **new** event appears.
 
 ## Quick start
 
@@ -26,8 +26,7 @@ Summary:
 
 | Setting | Value |
 | --- | --- |
-| Center | 49.25°N, 123.12°W |
-| Radius | 100 km |
+| Geography | Local GVRD bbox: south `48.9852605`, north `49.5865675`, west `-123.4574895`, east `-122.382414` |
 | Min magnitude | 5.0 |
 | USGS endpoint | `https://earthquake.usgs.gov/fdsnws/event/1/query` |
 

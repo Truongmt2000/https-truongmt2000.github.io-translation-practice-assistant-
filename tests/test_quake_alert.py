@@ -50,7 +50,7 @@ class QuakeAlertTests(unittest.TestCase):
             self.assertTrue(store.exists())
             self.assertEqual(store.load(), set())
 
-    def test_query_url_includes_gvrd_filters(self) -> None:
+    def test_query_url_includes_gvrd_bbox_filters(self) -> None:
         config = AlertConfig()
         from datetime import datetime, timezone
 
@@ -59,9 +59,20 @@ class QuakeAlertTests(unittest.TestCase):
             start=datetime(2024, 1, 1, tzinfo=timezone.utc),
         )
         self.assertIn("minmagnitude=5.0", url)
-        self.assertIn("latitude=49.25", url)
-        self.assertIn("longitude=-123.12", url)
-        self.assertIn("maxradiuskm=100.0", url)
+        self.assertIn("minlatitude=48.9852605", url)
+        self.assertIn("maxlatitude=49.5865675", url)
+        self.assertIn("minlongitude=-123.4574895", url)
+        self.assertIn("maxlongitude=-122.382414", url)
+        self.assertNotIn("maxradiuskm", url)
+        self.assertNotIn("latitude=49.25", url)
+
+    def test_gvrd_bbox_excludes_nearby_outside_points(self) -> None:
+        config = AlertConfig()
+        # Downtown Vancouver — inside
+        self.assertTrue(config.contains(49.28, -123.12))
+        # Deming, WA (~48.85) and Salt Spring Island (~48.80) — outside local GVRD
+        self.assertFalse(config.contains(48.845, -122.1605))
+        self.assertFalse(config.contains(48.80, -123.356))
 
     def test_seen_store_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -85,14 +96,14 @@ class QuakeAlertTests(unittest.TestCase):
             "os.environ",
             {
                 "QUAKE_MIN_MAGNITUDE": "5.5",
-                "QUAKE_RADIUS_KM": "80",
+                "QUAKE_MAX_LATITUDE": "49.5",
                 "QUAKE_CREATE_GITHUB_ISSUES": "true",
             },
             clear=False,
         ):
             config = AlertConfig.from_env()
             self.assertEqual(config.min_magnitude, 5.5)
-            self.assertEqual(config.max_radius_km, 80.0)
+            self.assertEqual(config.max_latitude, 49.5)
             self.assertTrue(config.create_github_issues)
 
 
